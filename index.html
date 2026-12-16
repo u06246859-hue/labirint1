@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>3D labirint</title>
+<meta name="claude:search" content="Birinchi shaxs ko'rinishidagi 3D labirint: kristallarni yig'ib, chiqish eshigini topasiz. Raycasting o'yini, Uzbek tilida.">
+<style>
+body{margin:0;background:#000;overflow:hidden;font-family:system-ui,sans-serif;color:#fff;touch-action:none;user-select:none;-webkit-user-select:none}
+canvas{display:block}
+#hud{position:fixed;top:10px;left:12px;font-weight:700;text-shadow:0 1px 4px #000}
+#map{position:fixed;top:10px;right:10px;border:1px solid #fff6;background:#0009}
+#pad{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);display:grid;grid-template-columns:repeat(3,68px);gap:8px}
+button{height:60px;font-size:26px;border:1px solid #fff8;border-radius:14px;background:#fff2;color:#fff;cursor:pointer;touch-action:none}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas><canvas id="map"></canvas><div id="hud"></div>
+<div id="pad"><i></i><button data-k="ArrowUp">▲</button><i></i><button data-k="ArrowLeft">◀</button><button data-k="ArrowDown">▼</button><button data-k="ArrowRight">▶</button></div>
+<script>
+const c=document.getElementById("c"),x=c.getContext("2d"),mc=document.getElementById("map"),mx=mc.getContext("2d"),hud=document.getElementById("hud");
+const S=17;let W,H,G,gems,p,seen,level=1,t=0,prev=0,keys={},msg="";
+function size(){W=c.width=innerWidth;H=c.height=innerHeight;mc.width=mc.height=S*6}size();onresize=size;
+function make(){
+ G=Array.from({length:S},()=>Array(S).fill(1));
+ const st=[[1,1]];G[1][1]=0;
+ while(st.length){const [cx,cy]=st[st.length-1];
+  const n=[[2,0],[-2,0],[0,2],[0,-2]].map(d=>[cx+d[0],cy+d[1]]).filter(([a,b])=>a>0&&b>0&&a<S-1&&b<S-1&&G[b][a]);
+  if(!n.length){st.pop();continue}
+  const [a,b]=n[Math.random()*n.length|0];G[(cy+b)/2][(cx+a)/2]=0;G[b][a]=0;st.push([a,b])}
+ G[S-2][S-1]=2;gems=[];seen=new Set();
+ while(gems.length<5){const a=1+2*(Math.random()*8|0),b=1+2*(Math.random()*8|0);if((a>1||b>1)&&!gems.some(g=>g.x==a+.5&&g.y==b+.5))gems.push({x:a+.5,y:b+.5})}
+ p={x:1.5,y:1.5,a:G[1][2]?Math.PI/2:0};t=0;
+}
+make();
+addEventListener("keydown",e=>{keys[e.key]=1;if(e.key.startsWith("Arrow"))e.preventDefault()});addEventListener("keyup",e=>keys[e.key]=0);
+for(const b of document.querySelectorAll("button")){const k=b.dataset.k;b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);keys[k]=1};b.onpointerup=b.onpointercancel=b.onlostpointercapture=()=>keys[k]=0}
+const solid=(a,b)=>{const v=G[b|0]?.[a|0];return v===1||v===undefined||(v===2&&gems.length>0)};
+function move(dx,dy){if(!solid(p.x+dx+Math.sign(dx)*.2,p.y))p.x+=dx;if(!solid(p.x,p.y+dy+Math.sign(dy)*.2))p.y+=dy}
+function loop(now){
+ const dt=Math.min(.05,(now-prev)/1000||0);prev=now;t+=dt;
+ const turn=(keys.ArrowRight||keys.d?1:0)-(keys.ArrowLeft||keys.a?1:0),fw=(keys.ArrowUp||keys.w?1:0)-(keys.ArrowDown||keys.s?1:0);
+ p.a+=turn*2.4*dt;move(Math.cos(p.a)*fw*2.6*dt,Math.sin(p.a)*fw*2.6*dt);
+ let g=x.createLinearGradient(0,0,0,H);g.addColorStop(0,"#1a1140");g.addColorStop(.5,"#000");g.addColorStop(1,"#3a2a1c");x.fillStyle=g;x.fillRect(0,0,W,H);
+ const step=3,n=Math.ceil(W/step),F=.66,Z=[],D=Math.max(W*.5/F,H*.6)*.9;
+ const dx=Math.cos(p.a),dy=Math.sin(p.a),px=-dy*F,py=dx*F;
+ for(let i=0;i<n;i++){
+  const k=2*i/n-1,rx=dx+px*k,ry=dy+py*k;let mxx=p.x|0,myy=p.y|0;
+  const ddx=Math.abs(1/rx),ddy=Math.abs(1/ry),sx=rx<0?-1:1,sy=ry<0?-1:1;
+  let tx=(rx<0?p.x-mxx:mxx+1-p.x)*ddx,ty=(ry<0?p.y-myy:myy+1-p.y)*ddy,side=0,v=0;
+  for(let j=0;j<60&&!v;j++){if(tx<ty){tx+=ddx;mxx+=sx;side=0}else{ty+=ddy;myy+=sy;side=1}v=G[myy]?.[mxx]??1;seen.add(mxx+","+myy)}
+  const d=Math.max(.05,side?ty-ddy:tx-ddx);Z[i]=d;
+  const h=D/d,u=((side?p.x+d*rx:p.y+d*ry)%1+1)%1,l=Math.max(6,58-d*7)*(side?.72:1),top=(H-h)/2;
+  x.fillStyle=v===2?`hsl(${gems.length?0:130},80%,${l}%)`:`hsl(${(mxx*23+myy*17)%60+190},45%,${l*(u<.03||u>.97?.4:1)}%)`;
+  x.fillRect(i*step,top,step,h);
+  x.fillStyle="#0005";for(let r=1;r<4;r++)x.fillRect(i*step,top+h*r/4,step,Math.max(1,h*.012));
+ }
+ const inv=1/(px*dy-dx*py);
+ for(const s of [...gems].sort((a,b)=>Math.hypot(b.x-p.x,b.y-p.y)-Math.hypot(a.x-p.x,a.y-p.y))){
+  const rx=s.x-p.x,ry=s.y-p.y,tx=inv*(dy*rx-dx*ry),tz=inv*(-py*rx+px*ry);
+  if(tz<.2)continue;const sx=(W/2)*(1+tx/tz),col=Math.floor(sx/step);
+  if(col<0||col>=n||Z[col]<tz)continue;
+  const r=D/tz*.14,cy=H/2+Math.sin(t*3+s.x)*r*.4;
+  x.save();x.shadowColor="#0ff";x.shadowBlur=30;x.fillStyle="#7ff";x.beginPath();x.moveTo(sx,cy-r*1.4);x.lineTo(sx+r*Math.abs(Math.cos(t*2)),cy);x.lineTo(sx,cy+r*1.4);x.lineTo(sx-r*Math.abs(Math.cos(t*2)),cy);x.fill();x.restore();
+  if(Math.hypot(rx,ry)<.45)gems.splice(gems.indexOf(s),1);
+ }
+ if((p.x|0)===S-1){level++;msg="🎉 "+(level-1)+"-labirintdan chiqding!";setTimeout(()=>msg="",2500);make()}
+ mx.clearRect(0,0,mc.width,mc.height);
+ for(const q of seen){const [a,b]=q.split(",").map(Number);mx.fillStyle=G[b]?.[a]===2?"#f55":G[b]?.[a]?"#88a":"#223";mx.fillRect(a*6,b*6,6,6)}
+ mx.fillStyle="#ff0";mx.beginPath();mx.arc(p.x*6,p.y*6,3,0,7);mx.fill();mx.strokeStyle="#ff0";mx.beginPath();mx.moveTo(p.x*6,p.y*6);mx.lineTo(p.x*6+dx*9,p.y*6+dy*9);mx.stroke();
+ hud.innerHTML="💎 "+(5-gems.length)+"/5 · ⏱ "+(t|0)+"s<br>"+(msg||(gems.length?"Kristallarni yig‘":"Eshik ochildi! Pastki o‘ng burchak"));
+ requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
